@@ -1,0 +1,240 @@
+openapi: 3.1.0
+info:
+  title: Tollgate Disbursement API
+  description: |
+    Disbursement gateway whose notifications are authenticated the way many
+    real providers authenticate them: the provider signs in to the platform
+    endpoint with HTTP Basic credentials issued during onboarding, and it also
+    signs the raw body with a shared HMAC secret. Both must verify.
+
+    Amounts are integers in minor units of the settlement currency.
+  version: "1.0"
+
+servers:
+  - url: https://api.tollgate.example/v1
+
+security:
+  - MerchantKey: []
+
+tags:
+  - name: Disbursements
+
+paths:
+  /disbursements:
+    post:
+      tags: [Disbursements]
+      summary: Create a disbursement
+      description: Instructs Tollgate to move funds to the beneficiary account.
+      operationId: createDisbursement
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+          description: Required. A repeated key returns the original disbursement.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DisbursementRequest'
+            example:
+              amount: 2500000
+              currency: EUR
+              reference: "op_7f3c1a"
+              beneficiary:
+                iban: "DE89370400440532013000"
+                name: "ACME GMBH"
+      responses:
+        '201':
+          description: Disbursement accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Disbursement' }
+              example:
+                disbursement_id: "dsb_2f81"
+                state: queued
+                amount: 2500000
+                currency: EUR
+                reference: "op_7f3c1a"
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: Idempotent replay - returns the original disbursement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Disbursement' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+
+  /disbursements/{disbursement_id}:
+    get:
+      tags: [Disbursements]
+      summary: Retrieve a disbursement
+      operationId: getDisbursement
+      parameters:
+        - name: disbursement_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Current disbursement state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Disbursement' }
+              example:
+                disbursement_id: "dsb_2f81"
+                state: settled
+                amount: 2500000
+                currency: EUR
+                reference: "op_7f3c1a"
+        '404': { $ref: '#/components/responses/Problem' }
+
+webhooks:
+  disbursementChanged:
+    post:
+      summary: Disbursement state notification
+      description: |
+        Tollgate posts every state change to the URL registered during
+        onboarding. The request carries both onboarding credentials: HTTP Basic
+        identifies the sender, and X-Tollgate-Signature proves the body.
+      operationId: disbursementWebhook
+      security:
+        - CallbackBasic: []
+          CallbackSignature: []
+      parameters:
+        - name: X-Tollgate-Signature
+          in: header
+          required: true
+          schema: { type: string }
+          description: Lowercase hex HMAC-SHA256 of the raw request body.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Notification' }
+            example:
+              notification_id: "ntf_91ac"
+              id: "dsb_2f81"
+              reference: "op_7f3c1a"
+              state: settled
+              amount: 2500000
+              currency: EUR
+              occurred_at: "2026-09-05T10:05:00Z"
+      responses:
+        '204': { description: Notification accepted }
+
+components:
+  securitySchemes:
+    MerchantKey:
+      type: apiKey
+      in: header
+      name: X-Tollgate-Key
+      description: Merchant API key issued during onboarding.
+    CallbackBasic:
+      type: http
+      scheme: basic
+      description: |
+        HTTP Basic credentials Tollgate presents to the platform endpoint. The
+        user id and password are issued during onboarding and are not the
+        merchant API key.
+    CallbackSignature:
+      type: apiKey
+      in: header
+      name: X-Tollgate-Signature
+      description: Lowercase hex HMAC-SHA256 of the raw request body.
+
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [invalid_request, unauthorized, beneficiary_rejected, limit_exceeded, rate_limited, gateway_unavailable]
+        message:
+          type: string
+
+    Beneficiary:
+      type: object
+      required: [iban, name]
+      properties:
+        iban:
+          type: string
+          pattern: '^[A-Z]{2}[0-9A-Z]{13,32}$'
+        name:
+          type: string
+          maxLength: 70
+
+    DisbursementRequest:
+      type: object
+      required: [amount, currency, reference, beneficiary]
+      properties:
+        amount:
+          type: integer
+          description: Amount in minor units of currency (cents for EUR)
+          minimum: 100
+          example: 2500000
+        currency:
+          type: string
+          enum: [EUR]
+        reference:
+          type: string
+          maxLength: 64
+          description: Merchant side identifier of the operation
+        beneficiary:
+          $ref: '#/components/schemas/Beneficiary'
+
+    Disbursement:
+      type: object
+      required: [disbursement_id, state, amount, currency, reference]
+      properties:
+        disbursement_id:
+          type: string
+        state:
+          type: string
+          enum: [queued, processing, settled, returned, rejected]
+          description: |
+            queued and processing are not final. settled means the funds
+            reached the beneficiary. returned and rejected are final failures.
+        amount:
+          type: integer
+          description: Amount in minor units of currency
+        currency:
+          type: string
+        reference:
+          type: string
+
+    Notification:
+      type: object
+      required: [notification_id, id, state]
+      properties:
+        notification_id:
+          type: string
+          description: Unique identifier of this delivery; repeated on retries.
+        id:
+          type: string
+          description: Identifier of the disbursement this notification is about.
+        reference:
+          type: string
+          description: Merchant side identifier of the operation
+        state:
+          type: string
+          enum: [queued, processing, settled, returned, rejected]
+        amount:
+          type: integer
+          description: Amount in minor units of currency
+        currency:
+          type: string
+        occurred_at:
+          type: string
+          format: date-time

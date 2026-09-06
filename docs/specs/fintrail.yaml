@@ -1,0 +1,310 @@
+openapi: 3.1.0
+info:
+  title: Fintrail Payments API
+  description: |
+    EU acquiring provider. Card and SEPA deposits (payment-in).
+    Amounts are decimal strings in major currency units.
+  version: 2.4.0
+  license:
+    name: Proprietary
+
+servers:
+  - url: https://api.fintrail.example/v2
+
+tags:
+  - name: Deposits
+  - name: Auth
+
+paths:
+  /oauth/token:
+    post:
+      tags: [Auth]
+      summary: Obtain access token
+      operationId: issueToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              required: [grant_type, client_id, client_secret]
+              properties:
+                grant_type:
+                  type: string
+                  const: client_credentials
+                client_id:
+                  type: string
+                client_secret:
+                  type: string
+      responses:
+        '200':
+          description: Token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [access_token, expires_in, token_type]
+                properties:
+                  access_token: { type: string }
+                  token_type: { type: string, const: Bearer }
+                  expires_in:
+                    type: integer
+                    description: Lifetime in seconds
+                    example: 3600
+
+  /deposits:
+    post:
+      tags: [Deposits]
+      summary: Create a deposit
+      description: |
+        Initiates an incoming payment from the customer.
+        The amount is a decimal string in major units, e.g. "150.00".
+      operationId: createDeposit
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+          description: Mandatory. Requests without this header are rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDepositRequest'
+            examples:
+              card_deposit:
+                value:
+                  amount: "150.00"
+                  currency: EUR
+                  merchant_reference: "op_abc123"
+                  instrument:
+                    method: card
+                    card_token: "tok_9f2b"
+                    holder_name: "IVAN PETROV"
+      responses:
+        '201':
+          description: Deposit created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepositEnvelope' }
+              example:
+                data:
+                  id: "dep_11aa22"
+                  type: deposit
+                  attributes:
+                    state: created
+                    amount: "150.00"
+                    currency: EUR
+                    merchant_reference: "op_abc123"
+                    created_at: "2026-07-30T10:00:00Z"
+        '401': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: Idempotent replay - returns the original deposit
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepositEnvelope' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+
+  /deposits/{deposit_id}:
+    get:
+      tags: [Deposits]
+      summary: Retrieve a deposit
+      operationId: getDeposit
+      security:
+        - BearerAuth: []
+      parameters:
+        - name: deposit_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Current deposit state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/DepositEnvelope' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+webhooks:
+  depositStateChanged:
+    post:
+      summary: Deposit state change notification
+      description: |
+        Fintrail POSTs to the endpoint registered in the merchant dashboard.
+        The body is signed as a JWS compact serialisation (RS256) placed in
+        the Fintrail-Signature header. Public keys are published at /jwks.
+      operationId: depositWebhook
+      security: []
+      parameters:
+        - name: Fintrail-Signature
+          in: header
+          required: true
+          schema: { type: string }
+          description: JWS compact serialisation, RS256
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WebhookEvent' }
+            examples:
+              captured:
+                value:
+                  id: "evt_77"
+                  type: deposit.captured
+                  occurred_at: "2026-07-30T10:05:00Z"
+                  data:
+                    id: "dep_11aa22"
+                    type: deposit
+                    attributes:
+                      state: captured
+                      amount: "150.00"
+                      currency: EUR
+                      merchant_reference: "op_abc123"
+      responses:
+        '204':
+          description: Accepted
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    CreateDepositRequest:
+      type: object
+      required: [amount, currency, merchant_reference, instrument]
+      properties:
+        amount:
+          type: string
+          pattern: '^\d+\.\d{2}$'
+          description: Decimal amount in major units
+          example: "150.00"
+        currency:
+          type: string
+          enum: [EUR, USD, GBP]
+        merchant_reference:
+          type: string
+          maxLength: 128
+          description: Merchant side identifier of the operation
+        instrument:
+          $ref: '#/components/schemas/Instrument'
+
+    Instrument:
+      oneOf:
+        - $ref: '#/components/schemas/CardInstrument'
+        - $ref: '#/components/schemas/SepaInstrument'
+      discriminator:
+        propertyName: method
+        mapping:
+          card: '#/components/schemas/CardInstrument'
+          iban: '#/components/schemas/SepaInstrument'
+
+    CardInstrument:
+      type: object
+      required: [method, card_token]
+      properties:
+        method: { type: string, const: card }
+        card_token: { type: string }
+        holder_name:
+          type: [string, 'null']
+          maxLength: 64
+
+    SepaInstrument:
+      type: object
+      required: [method, iban]
+      properties:
+        method: { type: string, const: iban }
+        iban:
+          type: string
+          pattern: '^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$'
+        bic:
+          type: [string, 'null']
+
+    DepositEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data: { $ref: '#/components/schemas/DepositResource' }
+
+    DepositResource:
+      type: object
+      required: [id, type, attributes]
+      properties:
+        id: { type: string }
+        type: { type: string, const: deposit }
+        attributes: { $ref: '#/components/schemas/DepositAttributes' }
+
+    DepositAttributes:
+      type: object
+      required: [state, amount, currency]
+      properties:
+        state:
+          type: string
+          enum: [created, authorized, captured, declined, refunded, chargeback]
+        amount:
+          type: string
+          pattern: '^\d+\.\d{2}$'
+        currency:
+          type: string
+          enum: [EUR, USD, GBP]
+        merchant_reference:
+          type: [string, 'null']
+        decline_reason:
+          type: [string, 'null']
+          enum: [insufficient_funds, do_not_honour, fraud_suspected, expired_card, null]
+        created_at: { type: string, format: date-time }
+        settled_at: { type: [string, 'null'], format: date-time }
+
+    WebhookEvent:
+      type: object
+      required: [id, type, occurred_at, data]
+      properties:
+        id: { type: string }
+        type:
+          type: string
+          enum:
+            - deposit.authorized
+            - deposit.captured
+            - deposit.declined
+            - deposit.refunded
+            - deposit.chargeback
+        occurred_at: { type: string, format: date-time }
+        data: { $ref: '#/components/schemas/DepositResource' }
+
+    Problem:
+      type: object
+      description: RFC 7807 problem detail
+      required: [type, title, status]
+      properties:
+        type: { type: string, format: uri }
+        title: { type: string }
+        status: { type: integer }
+        detail: { type: [string, 'null'] }
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              pointer: { type: string }
+              detail: { type: string }
+
+  responses:
+    Problem:
+      description: Problem detail
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+          example:
+            type: "https://docs.fintrail.example/errors/validation"
+            title: "Validation failed"
+            status: 422
+            errors:
+              - pointer: "/amount"
+                detail: "must be at least 1.00"

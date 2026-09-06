@@ -1,0 +1,21 @@
+# Эталон для PayPal Payments v2. Формат — docs/specs/labels/novapay.yml.
+#
+# Этот API управляет уже существующими authorizations, captures и refunds.
+# В нём нет самостоятельной операции создания платежа, а три GET читают три
+# разных ресурса. Выбор одной глобальной пары create/status из спецификации не
+# следует и должен остаться решением оператора. Операции capture/refund/void
+# объявляют десять callback-выражений, но не задают для них заголовок подписи.
+# Money.value — десятичная строка в major units внутри объекта
+# {currency_code, value}.
+spec: docs/specs/real/paypal_payments_v2.json
+
+create: { operation: "?" }
+status: { operation: "?" }
+
+callback: { present: true, header: ~ }
+
+money: { unit: major, representation: object, scale: 1 }
+
+auth: { header: Authorization, credentials: [Oauth2] }
+
+signature: { direction: none }

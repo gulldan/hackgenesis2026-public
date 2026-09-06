@@ -1,0 +1,23 @@
+{
+  "protocol": "New documents selected after heuristic commit 610be8a, prior to any compilation. No tuning on outcomes. Same vendor families as some training documents; this is document independence, not vendor independence.",
+  "inputs": [
+    {
+      "name": "fresh_paypal_payouts_batch_v1.json",
+      "url": "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/main/openapi/payments_payouts_batch_v1.json",
+      "sha256": "2a86549e2e7e42e9f082d9e43051fe55b83ef19dea1f76cff549377756374cc0",
+      "bytes": 75801
+    },
+    {
+      "name": "fresh_adyen_balance_control_v1.yaml",
+      "url": "https://raw.githubusercontent.com/Adyen/adyen-openapi/main/yaml/BalanceControlService-v1.yaml",
+      "sha256": "17c85b74b39d546c609343c28e064f8f0c8d6d5d2664735ee246bc8bb4f4f0b6",
+      "bytes": 9018
+    },
+    {
+      "name": "fresh_paypal_disputes_v1.json",
+      "url": "https://raw.githubusercontent.com/paypal/paypal-rest-api-specifications/main/openapi/customer_disputes_v1.json",
+      "bytes": 445746,
+      "sha256": "a72134c1a48d800f4da69d5c331b5b74ddde3eb71c97fc61c8e221f3aebf035f"
+    }
+  ]
+}

@@ -1,0 +1,197 @@
+openapi: 3.0.3
+info:
+  title: FormPay Card Payouts API
+  description: |
+    Card payouts for marketplaces. Every request body is
+    application/x-www-form-urlencoded with bracket-nested members, the way
+    Stripe, Braintree and PayPal's classic APIs encode them; every response
+    is JSON. The document exists so the compiler proves it can serialize a
+    form body and that its own mock can read one back.
+  version: "2"
+
+servers:
+  - url: https://api.formpay.example
+
+security:
+  - ApiKey: []
+
+paths:
+  /v2/payouts:
+    post:
+      operationId: createPayout
+      summary: Create a payout
+      description: |
+        Creates a card payout. Amount is given in minor units (cents).
+        Nested members use bracket notation: recipient[card_number]=...,
+        tags[0]=... . Pass Idempotency-Key to make a retry return the
+        original payout instead of a second one.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            encoding:
+              recipient:
+                style: deepObject
+                explode: true
+              tags:
+                style: deepObject
+                explode: true
+            schema:
+              type: object
+              required: [amount, currency, reference, recipient]
+              properties:
+                amount:
+                  type: integer
+                  description: Amount in minor units (cents)
+                  minimum: 100
+                  example: 12500
+                currency:
+                  type: string
+                  enum: [USD, EUR]
+                  example: USD
+                reference:
+                  type: string
+                  description: Merchant reference, echoed back unchanged
+                  maxLength: 64
+                  example: op_abc123
+                recipient:
+                  type: object
+                  required: [type, card_number]
+                  properties:
+                    type:
+                      type: string
+                      enum: [card]
+                      example: card
+                    card_number:
+                      type: string
+                      pattern: "^[0-9]{12,19}$"
+                      example: "4242424242424242"
+                tags:
+                  type: array
+                  items:
+                    type: string
+                  example: [marketplace, conformance]
+      responses:
+        '201':
+          description: Payout accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payout'
+        '400':
+          description: Validation failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Bad API key
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Idempotency-Key was already used; the original payout is returned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payout'
+
+  /v2/payouts/{payout_id}:
+    get:
+      operationId: getPayout
+      summary: Fetch a payout
+      parameters:
+        - name: payout_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Payout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payout'
+        '404':
+          description: Unknown payout
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /v2/payouts/{payout_id}/cancel:
+    post:
+      operationId: cancelPayout
+      summary: Cancel a payout that has not been paid yet
+      parameters:
+        - name: payout_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Payout'
+        '409':
+          description: Already paid or failed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+components:
+  securitySchemes:
+    ApiKey:
+      type: apiKey
+      in: header
+      name: X-Api-Key
+
+  schemas:
+    Payout:
+      type: object
+      required: [id, status, amount, currency, reference]
+      properties:
+        id:
+          type: string
+          example: po_7f3a9b2c
+        status:
+          type: string
+          enum: [pending, processing, paid, failed, cancelled]
+          example: pending
+        amount:
+          type: integer
+          description: Amount in minor units (cents)
+          example: 12500
+        currency:
+          type: string
+          example: USD
+        reference:
+          type: string
+          example: op_abc123
+        failure_reason:
+          type: string
+          description: Present when status is failed
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              example: validation_error
+            message:
+              type: string

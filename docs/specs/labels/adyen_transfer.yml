@@ -1,0 +1,21 @@
+# Эталон для Adyen Transfers v4. Формат — docs/specs/labels/novapay.yml.
+#
+# POST /transfers создаёт перевод, GET /transfers/{id} читает тот же ресурс.
+# Спецификация говорит, что результат приходит webhook'ом, но сам контракт
+# webhook в этом файле не объявлен, поэтому генерировать обработчик нельзя.
+# На wire amount — объект {currency, value}; integer value хранит minor units,
+# а его масштаб зависит от валюты и берётся из currency registry в runtime.
+spec: docs/specs/real/adyen_transfer_v4.yaml
+
+create: { operation: post-transfers, method: POST, path: /transfers }
+status: { operation: get-transfers-id, method: GET, path: "/transfers/{id}" }
+
+callback: { present: false, header: ~ }
+
+money: { unit: dynamic, representation: object, scale: dynamic }
+
+# clientKey передаётся в query и не подходит серверной интеграции; BasicAuth и
+# ApiKeyAuth — wire-совместимые альтернативы, из них выбирается header API key.
+auth: { header: X-API-Key, credentials: [ApiKeyAuth] }
+
+signature: { direction: none }

@@ -1,0 +1,67 @@
+profile: space_payments
+version: 1
+contract:
+  base_class: Provider::BaseService
+  procedures:
+    check_conditions: [operation, request_method]
+    create_request: [operation, request_method]
+    process_callback: [payload]
+    fetch_status: [operation]
+  result:
+    success: [payload]
+    failure: [status, message, details]
+    failure_predicate: failed?
+    # The platform stores the provider's operation id itself: after
+    # create_request it reads payload.dig(:result, :id).
+    provider_operation_key: [result, id]
+  # The platform changes an operation's status through its approve/reject
+  # helpers (case owner, round 3, Q2); the generated service calls them
+  # directly. `method` names an optional atomic hook a platform may define
+  # instead, promising the guarantees below.
+  callback_transition:
+    method: apply_provider_transition
+    helpers:
+      approve: approve_operation
+      reject: reject_operation
+    guarantees: [atomic, deduplicate_delivery, terminal_state_latch]
+operation:
+  id:
+    type: Id<platform>
+    path: operation.id
+  provider_id:
+    type: Id<provider>
+    path: operation.provider_operation_id
+  amount:
+    type: Money<RUB,major,decimal>
+    path: operation.amount
+  currency:
+    path: operation.currency
+  payout_requisite:
+    path: operation.payout_requisite
+    # payout_requisite is a JSONB hash whose layout differs per payment method.
+    # Only the methods listed here arrive nested under their own name -
+    # payout_requisite.dig("sbp", "phone"), ("sbp", "bank_code"), ("sbp",
+    # "bank_name"). Every other method's fields sit flat on the hash itself,
+    # e.g. payout_requisite["card_number"] for a card payout. The compiler
+    # cannot read this off a provider specification: it is a platform fact.
+    nested_methods: [sbp]
+    # Platform gateway method names that select a provider payment method
+    # (case owner, round 2, Q4: gateway.payment_method is sbp, p2p, ...).
+    method_aliases:
+      p2p: card
+  # Available on the platform operation when the caller needs it. The poll
+  # snapshot guard reads it; a profile that omits it compiles no guard.
+  status:
+    path: operation.status
+callback_envelope:
+  # The platform hands process_callback the already-parsed JSON body (case
+  # owner, round 1, Q2). Raw bytes and headers are verified whenever the
+  # caller supplies them under the keys below.
+  delivery: parsed_json
+  raw_body: payload.raw_body
+  headers: payload.headers
+  body: payload.body
+statuses:
+  in_progress: non_final
+  approved: final_success
+  rejected: final_failure

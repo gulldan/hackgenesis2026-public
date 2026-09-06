@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Run a command against the working tree on gpu-server, never locally.
+# The repo there is a GitHub clone; this only overlays uncommitted edits.
+#
+#   bin/remote rake test
+#   bin/remote rubocop
+#   bin/remote ./bin/paycompiler compile --spec docs/provider_api.yaml --provider novapay --output /tmp/o --force
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+remote_dir=/mnt/storage/paycompiler
+
+rsync -az --delete \
+  --exclude .git/ --exclude .bundle/ --exclude output/ --exclude tmp/ \
+  "$root/" gpu-server:"$remote_dir/"
+
+exec ssh gpu-server "cd $remote_dir && docker run --rm \
+  -v $remote_dir:/app -v /mnt/storage/bundle:/bundle -w /app \
+  -e BUNDLE_PATH=/bundle -e PAYCOMPILER_CONFORMANCE=${PAYCOMPILER_CONFORMANCE:-synthetic} \
+  ruby:4.0 bundle exec $*"

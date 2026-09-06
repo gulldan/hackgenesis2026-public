@@ -1,0 +1,196 @@
+---
+openapi: 3.0.2
+info:
+  title: SteppePay Transfer API
+  description: Cross-border transfers for CIS markets.
+  version: '1'
+servers:
+- url: https://gate.steppepay.example
+paths:
+  "/transfers":
+    post:
+      summary: Create transfer
+      description: |
+        Creates a transfer in DRAFT state. The transfer is not executed until
+        it is confirmed via the confirm endpoint.
+        Amount is specified in whole currency units (tenge, not tiyn).
+        Every request must be signed: X-Signature is the lowercase hex
+        HMAC-SHA256 of the raw request body using the merchant secret.
+      security:
+      - SignedRequest: []
+      parameters:
+      - name: X-Signature
+        in: header
+        required: true
+        schema:
+          type: string
+        description: HMAC-SHA256 of the raw body, hex encoded
+      - name: X-Merchant-Id
+        in: header
+        required: true
+        schema:
+          type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - amount
+              - currency
+              - order_id
+              - beneficiary
+              properties:
+              - amount:
+                  type: integer
+                  description: Amount in whole currency units
+                  minimum: 500
+                  example: 25000
+                currency:
+                  type: string
+                  enum:
+                  - KZT
+                  - UZS
+                  - KGS
+                order_id:
+                  type: string
+                  maxLength: 32
+                beneficiary:
+                  type: object
+                  properties:
+                    account:
+                      type: string
+                      description: IBAN or card number
+                    name:
+                      type: string
+                    doc_number:
+                      type: string
+                      description: Required when currency is UZS
+      responses:
+        '200':
+          description: Transfer draft created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transfer_id:
+                    type: string
+                    example: TR-88213
+                  state:
+                    type: integer
+                    description: 'Transfer state. 0 = draft, 1 = in flight, 2 = delivered,
+                      3 = returned, 4 = cancelled by operator.
+
+                      '
+                    example: 0
+                  amount:
+                    type: integer
+                  currency:
+                    type: string
+        '400':
+          description: Rejected
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Err"
+  "/transfers/{transfer_id}/confirm":
+    post:
+      summary: Confirm transfer
+      description: Moves the transfer from draft to in flight. Only drafts can be
+        confirmed.
+      security:
+      - SignedRequest: []
+      parameters:
+      - name: transfer_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Signature
+        in: header
+        required: true
+        schema:
+          type: string
+      - name: X-Merchant-Id
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Confirmed
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transfer_id:
+                    type: string
+                  state:
+                    type: integer
+                    example: 1
+        '409':
+          description: Wrong state
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Err"
+  "/transfers/{transfer_id}":
+    get:
+      summary: Transfer state
+      operationId: getTransfer
+      security:
+      - SignedRequest: []
+      parameters:
+      - name: transfer_id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: X-Merchant-Id
+        in: header
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: Transfer
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  transfer_id:
+                    type: string
+                  state:
+                    type: integer
+                  amount:
+                    type: integer
+                  currency:
+                    type: string
+                  reason:
+                    type: string
+                    description: Populated when state is 3
+        '404':
+          description: Unknown transfer
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Err"
+components:
+  securitySchemes:
+    SignedRequest:
+      type: apiKey
+      in: header
+      name: X-Merchant-Id
+      description: Merchant identifier paired with a body signature in X-Signature
+  schemas:
+    Err:
+      type: object
+      properties:
+        code:
+          type: integer
+        text:
+          type: string

@@ -1,0 +1,36 @@
+# Эталон: как ДОЛЖНА выглядеть интеграция по этой спецификации.
+#
+# Значения взяты из текста самой спецификации и из разъяснений организаторов.
+# Из вывода компилятора не взято ничего: иначе эталон был бы списан с того,
+# что он проверяет.
+#
+#   "?"      место, которое из спецификации не выводится. Компилятор обязан
+#            спросить оператора, а не ответить. Уверенный ответ здесь — ошибка.
+#   ~ (null) спецификация об этом молчит и молчать имеет право; не проверяем.
+#
+# Канон организаторов для NovaPay: суммы в копейках; bank_code обязателен при
+# type=sbp; HMAC-SHA256(raw body, secret) -> hex; pending/processing ->
+# in_progress, completed -> approved, failed/cancelled -> rejected.
+spec: docs/provider_api.yaml
+
+create:   { operation: createPayout,    method: POST, path: /payouts }
+status:   { operation: getPayoutStatus, method: GET,  path: "/payouts/{payout_id}" }
+
+# operationId: payoutWebhook (#/paths/~1webhooks~1payout/post)
+callback: { present: true, header: X-NovaPay-Signature }
+
+money:    { unit: minor, representation: integer, scale: 100 }
+
+status_map:
+  pending:    in_progress
+  processing: in_progress
+  completed:  approved
+  failed:     rejected
+  cancelled:  rejected
+
+auth:      { header: X-API-Key, credentials: [ApiKeyAuth] }
+
+signature: { direction: inbound, algorithm: hmac-sha256, encoding: hex_lower, material: raw_body }
+
+conditional_required:
+  bank_code: enforced   # организаторы: обязателен при recipient.type = sbp

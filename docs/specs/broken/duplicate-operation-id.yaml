@@ -1,0 +1,11 @@
+openapi: 3.0.3
+info: { title: DuplicateOpId, version: "1.0" }
+paths:
+  /payouts:
+    post:
+      operationId: createPayout
+      responses: { '201': { description: ok } }
+  /transfers:
+    post:
+      operationId: createPayout
+      responses: { '201': { description: ok } }

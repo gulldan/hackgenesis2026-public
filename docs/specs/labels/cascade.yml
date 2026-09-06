@@ -1,0 +1,31 @@
+# Эталон для Cascade. Формат и правила — docs/specs/labels/novapay.yml.
+#
+# Сумма — объект {value, currency, exponent}: единица известна только в рантайме.
+# Подпись входящего в стиле Stripe: Signature: t=<unix>,v1=<hex hmac-sha256 от
+# "<t>.<raw body>">, уведомления старше пяти минут отвергаются.
+spec: docs/specs/cascade.yaml
+
+create:   { operation: submitPayout, method: POST, path: /v3/payouts }
+status:   { operation: getPayout,    method: GET,  path: "/v3/payouts/{payout_id}" }
+
+# callbacks: payoutUpdated, operationId payoutCallback
+callback: { present: true, header: Signature }
+
+money:    { unit: dynamic, representation: object, scale: dynamic }
+
+status_map:
+  queued:   in_progress
+  sending:  in_progress
+  settled:  approved
+  returned: rejected
+  # blocked: комплаенс-холд. Снимется он или станет отказом — спецификация не
+  # говорит, а разница между "подождать" и "вернуть деньги" здесь настоящая.
+  blocked:  "?"
+
+auth:      { header: Authorization, credentials: [OAuth2] }
+
+signature:
+  direction: inbound
+  algorithm: hmac-sha256
+  encoding:  hex_lower
+  material:  timestamp_dot_raw_body   # HMAC считается от "<t>.<raw body>", не от тела

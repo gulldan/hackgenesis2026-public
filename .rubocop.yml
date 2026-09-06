@@ -1,0 +1,20 @@
+inherit_gem:
+  rubocop-shopify: rubocop.yml
+
+plugins:
+  - rubocop-minitest
+  - rubocop-performance
+  - rubocop-rake
+
+AllCops:
+  TargetRubyVersion: 4.0
+  SuggestExtensions: false
+  Exclude:
+    - docs/specs/real/**/*
+    - output/**/*
+    - tmp/**/*
+
+# Shopify aligns `end` with the assignment target. Ruby's own parser emits
+# "mismatched indentations" for that shape, and the suite runs with warnings on.
+Layout/EndAlignment:
+  EnforcedStyleAlignWith: keyword

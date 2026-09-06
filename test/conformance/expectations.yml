@@ -1,0 +1,194 @@
+# Зафиксированные ожидания generated self-consistency regression — храповик.
+# Service, mock и assertions создаются из одной verified compilation, поэтому
+# это regression evidence, а не independent provider certification. Статус
+# такой сертификации здесь всегда `not_run`.
+#
+# test/conformance/end_to_end_test.rb для каждой спецификации ниже компилирует
+# интеграцию во временный каталог настоящим CLI, запускает сгенерированный
+# conformance/run.rb подпроцессом (сервис ходит в сгенерированный мок по
+# настоящему HTTP, порт мок берёт сам — 0) и сверяет итоговую строку
+# «N checks, M failures» с числами отсюда.
+#
+# Расхождение в ЛЮБУЮ сторону — падение теста:
+#
+#   failures > 0            РЕГРЕССИЯ: исправить; записать baseline запрещено
+#   checks   < ожидаемого   РЕГРЕССИЯ: сценарии перестали генерироваться
+#   checks   > ожидаемого   появились новые сценарии, обнови ожидание
+#
+# Так числа не могут протухнуть: тот, кто их сдвинул, обязан записать, где они
+# теперь. Сообщение о падении содержит готовую строку для вставки сюда.
+# Для каждого выполняемого сценария допустимо только `failures: 0`; loader и
+# recorder отклоняют любое другое значение. `lifecycle: rejected` отдельно
+# фиксирует спецификацию, которую production gate обязан отклонить.
+#
+# «Собралось» и «допущено к выпуску» — разные вопросы. Компилятор пишет
+# артефакты всегда, когда у него есть проверенная программа, и возвращает 1,
+# пока остаются диагностики уровня error или неразрешённые решения. Поэтому
+# `lifecycle: rejected` теперь означает ровно одно: `paycompiler compile`
+# завершился кодом 1 и назвал именно эти ERROR/FATAL-коды. Артефакты при этом
+# могли быть записаны — петля их не гоняет, потому что запускать
+# self-consistency на интеграции, которую нельзя выпускать, нечего доказывать.
+# Инвариант «при fatal не пишем ничего, при блокировке пишем всё и возвращаем
+# 1» проверяет фаззер (инвариант I8, test/fuzz/runner.rb).
+#
+# ПОЛЯ ЗАПИСИ
+#
+#   checks / failures   итог прогона; обязательны, если жизненный цикл есть
+#   placeholder         сколько из checks — заглушки, которые ничего не
+#                       проверяют. Считаются в
+#                       checks, потому что их считает сам run.rb, но в отчёте
+#                       вычитаются: содержательных проверок = checks
+#                       - placeholder. По умолчанию 0, и любое изменение этого
+#                       числа тоже роняет тест.
+#   lifecycle           `present` (по умолчанию), `not_applicable` или `rejected`
+#   diagnostics         точный набор ERROR/FATAL-кодов для `rejected`
+#   reason              обязателен при `not_applicable` и `rejected`
+#
+# ПРОГОНЯТЬ НЕЧЕГО
+#
+# `lifecycle: not_applicable` означает ровно одно: харнесс не породил НИ ОДНОЙ
+# содержательной проверки (checks - placeholder == 0). Не «нет операции
+# создания» — мок умеет засеять ресурс, и спека без создания всё равно даёт
+# статус, колбэк и отрицательные проверки против засеянного ресурса
+# (docs/specs/real/paypal_payments_v2.json именно такая: create не разрешён,
+# а сценариев девять). Признак — измеренный ноль, и только он:
+#
+#   lifecycle: not_applicable
+#   reason: <почему на этой спецификации нечего прогонять>
+#
+# Диагностика ROLE-UNRESOLVED-001 (details.role == "create") из
+# diagnostics.json сгенерированной интеграции печатается рядом с числами как
+# ОБЪЯСНЕНИЕ, почему полного цикла нет. Она ничего не решает: ни сама по себе
+# не роняет числовое ожидание, ни сама по себе не оправдывает ноль. Соседняя
+# ROLE-AMBIGUOUS-001 говорит, что роль как раз НАЗНАЧЕНА, просто кандидаты
+# были равны по весу.
+#
+#   были содержательные проверки, стало ноль  -> вердикт РАЗБЕРИСЬ:
+#       либо на спеке правда нечего прогонять (переводи в not_applicable),
+#       либо сценарии потеряны и это регрессия — решает человек, не храповик
+#   при not_applicable появились проверки     -> вердикт ОБНОВИ:
+#       фиксируй числа, спека больше не n/a
+#
+# Коллапс ловится по содержательным проверкам, а не по checks: прогон, от
+# которого остались одни заглушки, тоже ничего не проверяет.
+#
+# Группы:
+#   synthetic  пять зафиксированных спецификаций; гоняются по умолчанию, в т.ч. в
+#              `rake test`. Полный прогон группы — единицы секунд.
+#   real       вендорские спецификации из docs/specs/real: большие и медленные.
+#              По умолчанию ПРОПУСКАЮТСЯ.
+#
+# Переменные окружения:
+#   PAYCOMPILER_CONFORMANCE=synthetic  только синтетические (значение по умолчанию)
+#   PAYCOMPILER_CONFORMANCE=real       только вендорские
+#   PAYCOMPILER_CONFORMANCE=all        обе группы
+#   PAYCOMPILER_CONFORMANCE=none       пропустить петлю целиком
+#   PAYCOMPILER_CONFORMANCE_TIMEOUT=N  бюджет в секундах на каждый подпроцесс
+#                                      (компиляция и прогон считаются отдельно);
+#                                      по истечении процесс убивается вместе со
+#                                      своей группой, спека считается упавшей
+#
+# `rake conformance` гоняет выбранные группы, но по умолчанию только split
+# `train` из docs/specs/SPLITS.tsv. PAYCOMPILER_SPLIT=validation|test|all
+# выбирает другой split явно. Код возврата 1
+# при любом расхождении или runtime failure. `rake conformance:record`
+# перезаписывает только coverage-числа по свежему zero-failure прогону. Записи
+# `not_applicable` и `rejected` он не трогает: перевод в эти режимы и обратно
+# требует человеческого решения.
+#
+# docs/specs/real/square_connect.json сюда намеренно не входит: он не в
+# репозитории (.gitignore) и компиляция на нём падает через ~28 секунд.
+---
+timeout_seconds: 90
+
+specifications:
+  - provider: novapay
+    spec: docs/provider_api.yaml
+    group: synthetic
+    checks: 20
+    failures: 0
+
+  # Провайдер принимает KZT/UZS/KGS, профиль номинально рублёвый. Это больше не
+  # отказ: MONEY-CURRENCY-001 — предупреждение, интеграция собирается, а
+  # сгенерированная регрессия строит операцию в валюте, которую провайдер
+  # принимает. Числа измерены на профиле с совпадающей валютой.
+  - provider: steppepay
+    spec: docs/specs/steppepay.yaml
+    group: synthetic
+    checks: 12
+    failures: 0
+
+  - provider: certgate
+    spec: docs/specs/certgate.yaml
+    group: synthetic
+    checks: 14
+    failures: 0
+
+  # Входящий вебхук аутентифицирован транспортно (HTTP Basic) И подписью тела.
+  # Прогон гоняет обе стороны: мок шлёт оба credential, а негативные сценарии
+  # подставляют чужой Basic и чужую подпись.
+  - provider: tollgate
+    spec: docs/specs/tollgate.yaml
+    group: synthetic
+    checks: 22
+    failures: 0
+
+  # Тело запроса — application/x-www-form-urlencoded со скобочной вложенностью
+  # (recipient[card_number]=…, tags[0]=…), ответы JSON. Сервис кодирует форму
+  # сам, мок разбирает её обратно и приводит типы по схеме до валидации; тот
+  # же класс тел, что у Stripe. Провайдер принимает USD/EUR, профиль рублёвый:
+  # MONEY-CURRENCY-001 остаётся предупреждением, прогон строит операцию в USD.
+  - provider: formpay
+    spec: docs/specs/formpay.yaml
+    group: synthetic
+    checks: 14
+    failures: 0
+
+  # authorized, refunded и chargeback словарь не разбирает, и допущения для них
+  # нет намеренно: ручная разметка docs/specs/labels/fintrail.yml помечает все
+  # три «?», то есть уверенный ответ здесь — дефект. Интеграция записана, но
+  # выпуск держится до ответа оператора на оси status_mapping.
+  - provider: fintrail
+    spec: docs/specs/fintrail.yaml
+    group: synthetic
+    lifecycle: rejected
+    diagnostics: [STATUS-UNMAPPED-001]
+    reason: authorized, refunded and chargeback are ambiguous by the hand-written label, so the integration is written but not cleared
+
+  - provider: cascade
+    spec: docs/specs/cascade.yaml
+    group: synthetic
+    lifecycle: rejected
+    diagnostics: [COMPILE-SAFETY-001, EMIT-001, SEC-WEBHOOK-001, STATUS-UNMAPPED-001]
+    reason: callback verification is unresolved, so EMIT-001 refuses the callback signature contract and nothing is written at all; `blocked` is a compliance hold the specification does not close, so it stays an open question rather than an assumption
+
+  # docs/specs/locks/adyen_payout_v68.yaml.lock.yml answers the one question the
+  # specification cannot: merchantAccount is an account-level constant. With that
+  # single recorded decision the integration clears release and the generated
+  # lifecycle runs end to end; the spec declares no status poll and no callback.
+  - provider: adyen_payout
+    spec: docs/specs/real/adyen_payout_v68.yaml
+    group: real
+    checks: 6
+    failures: 0
+
+  - provider: adyen_transfer
+    spec: docs/specs/real/adyen_transfer_v4.yaml
+    group: real
+    lifecycle: rejected
+    diagnostics: [FIELD-REQUIRED-UNMAPPED-001, STATUS-UNMAPPED-001]
+    reason: category and counterparty are mandatory and no platform field supplies them; most of the transfer state machine is now read by the dictionary or settled by a stated in_progress assumption, but the authorised/booked/refund family stays an open question because the label calls a confident answer there a defect
+
+  - provider: yookassa
+    spec: docs/specs/real/yookassa.yaml
+    group: real
+    lifecycle: rejected
+    diagnostics: [ROLE-AMBIGUOUS-001, SPEC-PATTERN-001]
+    reason: payments and payouts tie for create and three name patterns are invalid in both ECMA-262 and Ruby
+
+  - provider: paypal
+    spec: docs/specs/real/paypal_payments_v2.json
+    group: real
+    lifecycle: rejected
+    diagnostics: [AUTH-OAUTH-CLIENT-001, COMPILE-SAFETY-001, SPEC-PATTERN-001, STATUS-UNMAPPED-001]
+    reason: OAuth client credentials are incomplete, callback signing is incomplete, and several ECMA patterns are not Ruby-compatible; partial capture and refund states stay open questions rather than assumptions because they belong to a lifecycle after approval

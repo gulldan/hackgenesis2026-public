@@ -1,0 +1,29 @@
+# Эталон для SteppePay. Формат и правила — docs/specs/labels/novapay.yml.
+#
+# Сумма — целое в ЦЕЛЫХ единицах (тенге, не тиын): умножать на 100 нельзя.
+# Входящих уведомлений нет вообще, статус только опросом.
+# Подписывается ИСХОДЯЩИЙ запрос: X-Signature — hex HMAC-SHA256 от сырого тела.
+spec: docs/specs/steppepay.yaml
+
+# operationId у создания в спецификации нет — имя не проверяем, только адрес.
+create:   { operation: ~, method: POST, path: /transfers }
+status:   { operation: getTransfer, method: GET, path: "/transfers/{transfer_id}" }
+
+callback: { present: false, header: ~ }
+
+money:    { unit: major, representation: integer, scale: 1 }
+
+# Числовые коды; смысл только в описании поля state.
+status_map:
+  "0": in_progress   # draft
+  "1": in_progress   # in flight
+  "2": approved      # delivered
+  "3": rejected      # returned
+  "4": rejected      # cancelled by operator
+
+auth:      { header: X-Merchant-Id, credentials: [SignedRequest] }
+
+signature: { direction: outbound, header: X-Signature, algorithm: hmac-sha256, encoding: hex_lower, material: raw_body }
+
+conditional_required:
+  doc_number: enforced   # спецификация: обязателен при currency = UZS

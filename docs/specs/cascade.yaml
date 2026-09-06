@@ -1,0 +1,253 @@
+openapi: 3.0.3
+info:
+  title: Cascade Global Payouts
+  description: |
+    Asynchronous payout rail. Creation is accepted immediately and processed
+    out of band; the caller polls or subscribes to callbacks.
+  version: 3.1.0
+
+servers:
+  - url: https://api.cascade.example
+
+paths:
+  /v3/payouts:
+    post:
+      tags: [Payouts]
+      summary: Submit a payout
+      operationId: submitPayout
+      security:
+        - OAuth2: [payouts.write]
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PayoutRequest'
+            examples:
+              usd:
+                value:
+                  reference: "op_abc123"
+                  money:
+                    value: 15000
+                    currency: USD
+                    exponent: 2
+                  destination:
+                    rail: swift
+                    account_number: "12345678"
+                    routing: "CHASUS33"
+      callbacks:
+        payoutUpdated:
+          '{$request.body#/callback_url}':
+            post:
+              summary: Payout state notification
+              description: |
+                Cascade signs the notification as
+                Signature: t=<unix ts>,v1=<lowercase hex hmac of "<t>.<raw body>">
+                Reject notifications whose timestamp is older than 5 minutes.
+              operationId: payoutCallback
+              parameters:
+                - name: Signature
+                  in: header
+                  required: true
+                  schema: { type: string }
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema:
+                      $ref: '#/components/schemas/PayoutNotification'
+                    examples:
+                      settled:
+                        value:
+                          payout_id: "po_9931"
+                          reference: "op_abc123"
+                          state: settled
+                          failure_reason: null
+                          money:
+                            value: 15000
+                            currency: USD
+                            exponent: 2
+              responses:
+                '200':
+                  description: Acknowledged
+      responses:
+        '202':
+          description: Accepted for processing
+          headers:
+            Location:
+              schema: { type: string }
+              description: URL of the created payout resource
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  payout_id: { type: string, example: "po_9931" }
+                  state: { type: string, example: queued }
+        '401': { $ref: '#/components/responses/Err' }
+        '422': { $ref: '#/components/responses/Err' }
+        '429': { $ref: '#/components/responses/RateLimited' }
+
+    get:
+      tags: [Payouts]
+      summary: List payouts
+      operationId: listPayouts
+      security:
+        - OAuth2: [payouts.read]
+      parameters:
+        - name: cursor
+          in: query
+          schema: { type: string }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50, maximum: 200 }
+      responses:
+        '200':
+          description: Page of payouts
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items: { $ref: '#/components/schemas/Payout' }
+                  next_cursor:
+                    type: string
+                    nullable: true
+
+  /v3/payouts/{payout_id}:
+    get:
+      tags: [Payouts]
+      summary: Retrieve payout
+      operationId: getPayout
+      security:
+        - OAuth2: [payouts.read]
+      parameters:
+        - name: payout_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Payout
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Payout' }
+        '404': { $ref: '#/components/responses/Err' }
+
+components:
+  securitySchemes:
+    OAuth2:
+      type: oauth2
+      x-token-endpoint-auth-method: client_secret_basic
+      flows:
+        clientCredentials:
+          tokenUrl: https://auth.cascade.example/oauth2/token
+          scopes:
+            payouts.read: Read payouts
+            payouts.write: Submit payouts
+
+  schemas:
+    Money:
+      type: object
+      required: [value, currency, exponent]
+      properties:
+        value:
+          type: integer
+          description: Amount expressed in 10^-exponent units of currency
+          example: 15000
+        currency:
+          type: string
+          enum: [USD, EUR, GBP, JPY]
+        exponent:
+          type: integer
+          description: Number of decimal places for this currency
+          minimum: 0
+          maximum: 4
+          example: 2
+
+    PayoutRequest:
+      type: object
+      required: [reference, money, destination]
+      properties:
+        reference:
+          type: string
+          maxLength: 40
+        money: { $ref: '#/components/schemas/Money' }
+        callback_url:
+          type: string
+          format: uri
+        destination: { $ref: '#/components/schemas/Destination' }
+
+    Destination:
+      type: object
+      required: [rail, account_number]
+      properties:
+        rail:
+          type: string
+          enum: [swift, sepa, ach]
+        account_number: { type: string }
+        routing:
+          type: string
+          description: BIC for swift, sort code for ach
+
+    Payout:
+      type: object
+      required: [payout_id, state]
+      properties:
+        payout_id: { type: string }
+        reference: { type: string }
+        state:
+          type: string
+          enum: [queued, sending, settled, returned, blocked]
+        failure_reason:
+          type: string
+          nullable: true
+          enum: [account_closed, compliance_hold, invalid_routing, insufficient_funds, null]
+        money: { $ref: '#/components/schemas/Money' }
+        submitted_at: { type: integer, description: Unix timestamp in seconds }
+        settled_at: { type: integer, nullable: true, description: Unix timestamp in seconds }
+
+    PayoutNotification:
+      type: object
+      required: [payout_id, state]
+      properties:
+        payout_id: { type: string }
+        reference: { type: string }
+        state:
+          type: string
+          enum: [queued, sending, settled, returned, blocked]
+        failure_reason:
+          type: string
+          nullable: true
+        money: { $ref: '#/components/schemas/Money' }
+
+    Err:
+      type: object
+      properties:
+        error_code: { type: string }
+        error_message: { type: string }
+
+  responses:
+    Err:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Err' }
+    RateLimited:
+      description: Too many requests
+      headers:
+        X-RateLimit-Remaining:
+          schema: { type: integer }
+        X-RateLimit-Reset:
+          schema: { type: integer }
+          description: Unix timestamp when the window resets
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Err' }

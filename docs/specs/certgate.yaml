@@ -1,0 +1,185 @@
+openapi: 3.1.0
+info:
+  title: CertGate Settlement API
+  description: |
+    Bank settlement gateway. Every connection is mutually authenticated: the
+    client presents an X.509 certificate issued by CertGate during onboarding,
+    and the certificate identifies the institution while the X-Client-Id header
+    identifies the merchant account inside it. Both are required together.
+
+    Amounts are integers in minor units of the settlement currency.
+  version: "1.2"
+
+servers:
+  - url: https://gateway.certgate.example/v1
+
+# Two alternatives. The first is a conjunction - the client certificate AND the
+# merchant header - and is the one a server side integration can use. The
+# second exists for browser based consoles and needs an OpenID Connect
+# discovery round trip that is not described here.
+security:
+  - MutualTLS: []
+    MerchantHeader: []
+  - ConsoleOidc: []
+
+tags:
+  - name: Settlements
+
+paths:
+  /settlements:
+    post:
+      tags: [Settlements]
+      summary: Create a settlement
+      description: Instructs CertGate to move funds to the beneficiary account.
+      operationId: createSettlement
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, format: uuid }
+          description: Required. A repeated key returns the original settlement.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettlementRequest'
+            example:
+              amount: 2500000
+              currency: EUR
+              reference: "op_7f3c1a"
+              beneficiary:
+                iban: "DE89370400440532013000"
+                name: "ACME GMBH"
+      responses:
+        '201':
+          description: Settlement accepted
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settlement' }
+              example:
+                settlement_id: "stl_2f81"
+                state: queued
+                amount: 2500000
+                currency: EUR
+                reference: "op_7f3c1a"
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '409':
+          description: Idempotent replay - returns the original settlement
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settlement' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '429': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+
+  /settlements/{settlement_id}:
+    get:
+      tags: [Settlements]
+      summary: Retrieve a settlement
+      operationId: getSettlement
+      parameters:
+        - name: settlement_id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Current settlement state
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settlement' }
+              example:
+                settlement_id: "stl_2f81"
+                state: settled
+                amount: 2500000
+                currency: EUR
+                reference: "op_7f3c1a"
+        '404': { $ref: '#/components/responses/Problem' }
+
+components:
+  securitySchemes:
+    MutualTLS:
+      type: mutualTLS
+      description: |
+        Client certificate issued by the CertGate onboarding CA. The private key
+        never leaves the merchant host; the gateway pins the certificate to the
+        institution.
+    MerchantHeader:
+      type: apiKey
+      in: header
+      name: X-Client-Id
+      description: Merchant account identifier inside the certified institution.
+    ConsoleOidc:
+      type: openIdConnect
+      openIdConnectUrl: https://id.certgate.example/.well-known/openid-configuration
+      description: Interactive console sign-in. Not usable for server to server traffic.
+
+  responses:
+    Problem:
+      description: Error
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  schemas:
+    Problem:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [invalid_request, unauthorized, beneficiary_rejected, limit_exceeded, rate_limited, gateway_unavailable]
+        message:
+          type: string
+
+    Beneficiary:
+      type: object
+      required: [iban, name]
+      properties:
+        iban:
+          type: string
+          pattern: '^[A-Z]{2}[0-9A-Z]{13,32}$'
+        name:
+          type: string
+          maxLength: 70
+
+    SettlementRequest:
+      type: object
+      required: [amount, currency, reference, beneficiary]
+      properties:
+        amount:
+          type: integer
+          description: Amount in minor units of currency (cents for EUR)
+          minimum: 100
+          example: 2500000
+        currency:
+          type: string
+          enum: [EUR]
+        reference:
+          type: string
+          maxLength: 64
+          description: Merchant side identifier of the operation
+        beneficiary:
+          $ref: '#/components/schemas/Beneficiary'
+
+    Settlement:
+      type: object
+      required: [settlement_id, state, amount, currency, reference]
+      properties:
+        settlement_id:
+          type: string
+        state:
+          type: string
+          enum: [queued, processing, settled, returned, rejected]
+          description: |
+            queued and processing are not final. settled means the funds
+            reached the beneficiary. returned and rejected are final failures.
+        amount:
+          type: integer
+          description: Amount in minor units of currency
+        currency:
+          type: string
+        reference:
+          type: string

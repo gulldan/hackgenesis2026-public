@@ -1,0 +1,21 @@
+# Эталон для Adyen Payout v68. Формат — docs/specs/labels/novapay.yml.
+#
+# `/payout` — единственный одношаговый вызов, который прямо обещает сделать
+# выплату. Store/submit/confirm образуют отдельный проверяемый человеком flow.
+# API не объявляет endpoint чтения статуса и не содержит входящих webhooks.
+# На wire amount — объект {currency, value}; integer value хранит minor units,
+# а его масштаб зависит от валюты и берётся из currency registry в runtime.
+spec: docs/specs/real/adyen_payout_v68.yaml
+
+create: { operation: post-payout, method: POST, path: /payout }
+status: { operation: "?" }
+
+callback: { present: false, header: ~ }
+
+money: { unit: dynamic, representation: object, scale: dynamic }
+
+# BasicAuth и ApiKeyAuth объявлены как альтернативы. Из поддерживаемых wire
+# вариантов выбирается header API key; это не требует интерактивного OAuth.
+auth: { header: X-API-Key, credentials: [ApiKeyAuth] }
+
+signature: { direction: none }

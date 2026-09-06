@@ -1,0 +1,13 @@
+openapi: 3.0.3
+info: { title: NoSuccess, version: "1.0" }
+paths:
+  /payouts:
+    post:
+      operationId: createPayout
+      responses:
+        '400': { description: bad request }
+        '500': { description: server error }
+  /payouts/{id}:
+    get:
+      responses:
+        '404': { description: not found }

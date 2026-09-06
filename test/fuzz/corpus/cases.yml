@@ -1,0 +1,61 @@
+---
+cases:
+- signature: 2-unhandled_exception
+  file: i2-stack-overflow-recursive-schema.yaml
+  base: steppepay.yaml
+  seed: 1
+  mutations:
+  - recursive_schema
+  invariant:
+  - 2
+  detail: 'SystemStackError: stack level too deep'
+  exit_code:
+  status: fixed
+  aliases:
+  - 2-backtrace_on_stderr
+- signature: 2-masked_internal_error
+  file: i2-responses-as-array.yaml
+  base: provider_api.yaml
+  seed: 3
+  mutations:
+  - retype_to_array
+  invariant:
+  - 2
+  detail: 'CLI-001 wraps a Ruby error: no implicit conversion of String into Integer'
+  exit_code: 1
+  status: fixed
+- signature: 2-masked_internal_error
+  file: i2-path-item-as-array.yaml
+  base: fintrail.yaml
+  seed: 4
+  mutations:
+  - retype_to_array
+  invariant:
+  - 2
+  detail: 'CLI-001 wraps a Ruby error: undefined method ''match?'' for an instance
+    of Hash'
+  exit_code: 1
+  status: fixed
+- signature: 2-masked_internal_error
+  file: i2-media-type-as-array.yaml
+  base: steppepay.yaml
+  seed: 2
+  mutations:
+  - retype_to_array
+  invariant:
+  - 2
+  detail: 'CLI-001 wraps a Ruby error: undefined method ''keys'' for an instance of
+    Array'
+  exit_code: 1
+  status: fixed
+- signature: 7-secret_leak
+  file: i7-secret-example-in-artifacts.yaml
+  base: steppepay.yaml
+  seed: 0
+  mutations:
+  - plant_secret
+  invariant:
+  - 7
+  detail: body_example -> conformance/run.rb, fixtures.json, report.html
+  exit_code: 0
+  status: fixed

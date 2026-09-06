@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-09-06T13:10:43Z",
+  "source": {
+    "commit": "532d380a30ee17297cfc00b54e3ac8756418329e",
+    "branch": "paycompiler/platform-canon-callbacks",
+    "tracked_worktree_clean": false,
+    "tracked_diff_sha256": "4d5a7d1a427ed132e09aa6dac602e9ce605d149f72c34e7446b1bc09b5d67e85"
+  },
+  "runtime": {
+    "ruby": "ruby 4.0.6 (2026-07-14 revision 03b6d3f889) +PRISM [arm64-darwin25]",
+    "platform": "arm64-darwin25",
+    "host_os": "darwin25",
+    "container_image": null
+  },
+  "passed": true,
+  "checks": [
+    {
+      "name": "test",
+      "command": [
+        "bundle",
+        "exec",
+        "rake",
+        "test"
+      ],
+      "exit": 0,
+      "signal": null,
+      "seconds": 34.27,
+      "summary": {
+        "runs": 1082,
+        "assertions": 10535,
+        "failures": 0,
+        "errors": 0,
+        "skips": 4
+      },
+      "stdout": "Run options: --seed 45709\n\n# Running:\n\n...................................................................................S.....S...SS...........................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................\n\nFinished in 33.805889s, 32.0063 runs/s, 311.6321 assertions/s.\n\n1082 runs, 10535 assertions, 0 failures, 0 errors, 4 skips\n\nYou have skipped tests. Run with --verbose for details.\n",
+      "stderr": "/Users/mmk/github/hackgenesis2026/test/application/release_publisher_test.rb:128: warning: method redefined; discarding old rename\n/Users/mmk/github/hackgenesis2026/test/application/release_publisher_test.rb:131: warning: method redefined; discarding old rename\n/Users/mmk/github/hackgenesis2026/test/application/release_publisher_test.rb:122: warning: previous definition of rename was here\n"
+    },
+    {
+      "name": "lint",
+      "command": [
+        "bundle",
+        "exec",
+        "rake",
+        "lint"
+      ],
+      "exit": 0,
+      "signal": null,
+      "seconds": 1.88,
+      "summary": {
+        "files": 321,
+        "offenses": 0
+      },
+      "stdout": "Running RuboCop...\nInspecting 321 files\n.................................................................................................................................................................................................................................................................................................................................\n\n321 files inspected, no offenses detected\n",
+      "stderr": ""
+    },
+    {
+      "name": "conformance",
+      "command": [
+        "bundle",
+        "exec",
+        "rake",
+        "conformance"
+      ],
+      "exit": 0,
+      "signal": null,
+      "seconds": 6.56,
+      "summary": {
+        "specifications": 10,
+        "checks": 88,
+        "substantive_checks": 88,
+        "failures": 0,
+        "expectation_drifts": 0
+      },
+      "stdout": "PayCompiler generated self-consistency regression: synthetic, real (split: train; independent provider certification: not_run; timeout 90s per subprocess)\n\n  spec                                     checks  failures  seconds  verdict\n  docs/provider_api.yaml                       20         0     0.36  ok\n  docs/specs/steppepay.yaml                    12         0     0.31  ok\n  docs/specs/certgate.yaml                     14         0     0.30  ok\n  docs/specs/tollgate.yaml                     22         0     0.32  ok\n  docs/specs/formpay.yaml                      14         0     0.30  ok\n  docs/specs/fintrail.yaml                      0         0     0.25  rejected\n  docs/specs/cascade.yaml                       0         0     0.17  rejected\n  docs/specs/real/adyen_payout_v68.yaml         6         0     0.56  ok\n  docs/specs/real/adyen_transfer_v4.yaml        0         0     1.21  rejected\n  docs/specs/real/paypal_payments_v2.json       0         0     2.56  rejected\n\n  10 спек, 88 checks, 0 failures, 0 расхождений с expectations.yml, 6.4s\n",
+      "stderr": ""
+    }
+  ]
+}

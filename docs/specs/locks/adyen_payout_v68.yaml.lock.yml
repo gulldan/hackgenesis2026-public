@@ -1,0 +1,61 @@
+# PayCompiler decisions lock: the overrides file.
+#
+# Questions the compiler could not answer from the specification alone.
+# Each key is sha256(diagnostic code + JSON Pointer + subject), truncated,
+# so an answer keeps its identity across regeneration.
+#
+# Every answer belongs to one axis. The axes are general mechanisms, not
+# provider-specific settings:
+#
+#   amount_unit         money.unit.<field>
+#                       major or minor units for a provider amount
+#   required_if         field.required_if.<Schema>.<field>
+#                       when a field is required because a sibling
+#                       discriminator has a particular value
+#   field_source        field.source.<provider field>
+#                       a required request field the platform has no
+#                       source for: configuration reads it from ENV
+#   signature_encoding  webhook.signature_encoding.<operation>
+#                       hex_lower, hex_upper, base64 or base64url
+#   signature_algorithm webhook.signature_algorithm.<operation>
+#   signature_material  webhook.signature_material.<operation>
+#                       which exact bytes a callback signature covers
+#   status_mapping      status.<provider status>
+#                       which platform state a provider status means
+#   direction           direction.<operation>
+#                       who calls whom on an endpoint
+#
+# spec_sha256 records the specification an answer was given for. When the
+# specification changes, affected answers are reported as stale instead of
+# being applied silently.
+#
+# Generated and re-read by `paycompiler resolve`; safe to edit by hand.
+version: 1
+provider: "adyen_payout"
+spec: "adyen_payout_v68.yaml"
+spec_sha256: "d45de4836713f4088d94635edb50a901a12a6a7f27543748f14bda44c44444b1"
+answers:
+  "13c2eabe72ca9454":
+    code: "FIELD-REQUIRED-UNMAPPED-001"
+    subject: "field.source.merchantAccount"
+    pointer: "#/paths/~1payout/post/requestBody/properties/merchantAccount"
+    value: "configuration"
+    spec_sha256: "d45de4836713f4088d94635edb50a901a12a6a7f27543748f14bda44c44444b1"
+  "5ccd942d00be8738":
+    code: "DIR-AMBIGUOUS-001"
+    subject: "direction.post-storeDetailAndSubmitThirdParty"
+    pointer: "#/paths/~1storeDetailAndSubmitThirdParty/post"
+    value: "outbound"
+    spec_sha256: "d45de4836713f4088d94635edb50a901a12a6a7f27543748f14bda44c44444b1"
+  "72dc63f34387a648":
+    code: "DIR-AMBIGUOUS-001"
+    subject: "direction.post-payout"
+    pointer: "#/paths/~1payout/post"
+    value: "outbound"
+    spec_sha256: "d45de4836713f4088d94635edb50a901a12a6a7f27543748f14bda44c44444b1"
+  "a43ae8e024b9647d":
+    code: "DIR-AMBIGUOUS-001"
+    subject: "direction.post-submitThirdParty"
+    pointer: "#/paths/~1submitThirdParty/post"
+    value: "outbound"
+    spec_sha256: "d45de4836713f4088d94635edb50a901a12a6a7f27543748f14bda44c44444b1"

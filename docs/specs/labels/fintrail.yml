@@ -1,0 +1,30 @@
+# Эталон для Fintrail. Формат и правила — docs/specs/labels/novapay.yml.
+#
+# Депозит (payment-in), не выплата. Суммы — десятичные строки в мажорных
+# единицах ("150.00"), множитель не нужен. Подпись входящего — JWS compact
+# serialisation RS256 в Fintrail-Signature, ключи на /jwks (не HMAC).
+spec: docs/specs/fintrail.yaml
+
+create:   { operation: createDeposit, method: POST, path: /deposits }
+status:   { operation: getDeposit,    method: GET,  path: "/deposits/{deposit_id}" }
+
+# webhooks: depositStateChanged, operationId depositWebhook
+callback: { present: true, header: Fintrail-Signature }
+
+money:    { unit: major, representation: decimal_string, scale: 1 }
+
+status_map:
+  created:    in_progress
+  # authorized: средства захолдированы, но не сняты. Считать это approved или
+  # in_progress — решение бизнеса, из спецификации не следует.
+  authorized: "?"
+  captured:   approved
+  declined:   rejected
+  # refunded / chargeback — разворот уже одобренного платежа. В словаре из трёх
+  # статусов места для них нет; молча свести к rejected значит соврать.
+  refunded:   "?"
+  chargeback: "?"
+
+auth:      { header: Authorization, credentials: [BearerAuth] }
+
+signature: { direction: inbound, algorithm: jws-rs256, encoding: jws_compact, material: raw_body }

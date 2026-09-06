@@ -1,0 +1,24 @@
+output/
+**/.*.paycompiler-previous/
+tmp/
+*.gem
+.rubocop_cache/
+
+# Корпус реальных вендорских спецификаций.
+# В репозитории лежат только четыре компактные спеки (<512 КБ), чтобы решение
+# проверялось без интернета. Остальные 43 (в сумме ~52 МБ) тянутся скриптом:
+#   bash docs/specs/fetch_real_specs.sh
+docs/specs/real/*
+!docs/specs/real/SOURCES.md
+!docs/specs/real/adyen_payout_v68.yaml
+!docs/specs/real/adyen_transfer_v4.yaml
+!docs/specs/real/paypal_payments_v2.json
+!docs/specs/real/yookassa.yaml
+
+# Артефакты инструментов
+docs/specs/real/MANIFEST.tsv
+corpus_report.json
+
+# Локальные артефакты презентаций и мусор macOS: в репозиторий не входят.
+.DS_Store
+artifacts/

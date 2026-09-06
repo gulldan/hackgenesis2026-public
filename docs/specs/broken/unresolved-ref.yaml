@@ -1,0 +1,19 @@
+openapi: 3.0.3
+info: { title: BrokenRef, version: "1.0" }
+paths:
+  /payouts:
+    post:
+      operationId: createPayout
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DoesNotExist'
+      responses:
+        '201':
+          description: ok
+components:
+  schemas:
+    Payout:
+      type: object

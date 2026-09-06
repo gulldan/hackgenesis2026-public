@@ -1,0 +1,26 @@
+# Эталон для CertGate. Формат и правила — docs/specs/labels/novapay.yml.
+#
+# Аутентификация — конъюнкция: клиентский сертификат X.509 И заголовок
+# X-Client-Id, оба обязательны вместе. Вторая альтернатива (ConsoleOidc) для
+# server-to-server непригодна и выбрана быть не может.
+# Суммы — целые в минорных единицах (центы EUR). Входящих уведомлений нет.
+spec: docs/specs/certgate.yaml
+
+create:   { operation: createSettlement, method: POST, path: /settlements }
+status:   { operation: getSettlement,    method: GET,  path: "/settlements/{settlement_id}" }
+
+callback: { present: false, header: ~ }
+
+money:    { unit: minor, representation: integer, scale: 100 }
+
+# Спецификация проговаривает финальность прямым текстом в описании поля state.
+status_map:
+  queued:     in_progress
+  processing: in_progress
+  settled:    approved
+  returned:   rejected
+  rejected:   rejected
+
+auth:      { header: X-Client-Id, credentials: [MerchantHeader, MutualTLS] }
+
+signature: { direction: none }

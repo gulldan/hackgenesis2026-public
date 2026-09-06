@@ -1,0 +1,30 @@
+openapi: 3.0.3
+info: { title: NoMoneyEvidence, version: "1.0" }
+servers: [{ url: https://api.vague.example }]
+paths:
+  /payouts:
+    post:
+      operationId: createPayout
+      responses:
+        '201':
+          description: created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id: { type: string }
+                  status: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount, ref]
+              properties:
+                amount:
+                  type: number
+                  description: The amount
+                ref:
+                  type: string
