@@ -1,138 +1,80 @@
+**English** · [Русский](README.ru.md)
+
 # PayCompiler
 
-**HackGenesis 2026 · кейс Space Payments «Генератор интеграций с платёжными провайдерами»**
+Turn a payment provider's OpenAPI document into a Ruby service, test fixtures and a local provider simulator. The compiler also flags decisions that need a human review, such as which operation creates a payout or which status ends it.
 
-Команда «Квадрицепс»: 
-- Роман Громов
-- Рустам Сахабутдинов 
-- Максим Клещенок
+[Pitch · PDF, Russian](docs/PayCompiler_Hackathon_Pitch_RU.pdf) · [Sample specification](docs/provider_api.yaml) · [Testing and limitations · Russian](docs/TESTING.md)
 
-Инструмент принимает OpenAPI-документ платёжного провайдера и выпускает готовую
-Ruby-интеграцию по контракту `Provider::BaseService` вместе с документацией,
-фикстурами и проверками.
+**HackGenesis 2026 · Space Payments challenge**  
+Team Kvadriceps — Roman Gromov, Rustam Sakhabutdinov and Maksim Kleshchenok.
 
-Презентация для защиты: [docs/PayCompiler_Hackathon_Pitch_RU.pdf](docs/PayCompiler_Hackathon_Pitch_RU.pdf).
+## From a specification to Ruby
 
----
+The challenge uses a fictional provider called NovaPay. This excerpt identifies the payout endpoint in the [OpenAPI input](docs/provider_api.yaml). The full document also includes request and response schemas.
 
-## Запуск
-
-Нужен Ruby 4.0.6 (версия закреплена в `.ruby-version`) и `bundle install`.
-
+```yaml
+paths:
+  /payouts:
+    post:
+      operationId: createPayout
 ```
+
+The [Ruby generator](lib/pay_compiler/emission/ruby_service/definitions_emitter.rb) records the path in the service. The [request handler](lib/pay_compiler/emission/ruby_service/contracts_emitter.rb) maps the platform's requested action to the provider operation. These are selected lines from the generated service.
+
+```ruby
+CREATE_PATH = "/payouts"
+
+def create_request(operation, request_method = "create")
+  action = request_method_action(request_method)
+  return unsupported_request_method_failure(request_method) if action.nil?
+  # …
+end
+```
+
+The [Space Payments profile](profiles/space_payments.v1.yml) defines how the generated class interacts with `Provider::BaseService`. For example, `request_method` names a gateway action such as `sbp`, `cancel` or `status`. The service determines the HTTP verb from the specification.
+
+## Run the local example
+
+Use [Ruby 4.0.6](.ruby-version) and Bundler. Start in the repository root. Installing dependencies may require internet access. The example uses a local simulator and synthetic fixtures. Do not supply real payment details or provider credentials.
+
+```bash
+bundle install
 ./integrate --spec docs/provider_api.yaml --provider novapay --lang ruby --output output/novapay
 ```
 
-Это спецификация из задания. Результат находится в каталоге `output/novapay`;
-без `--output` файлы ложатся в `output/`, как в образце вывода из условия.
+Inspect the generated files in `output/novapay/`.
 
-## Что ожидалось по заданию и что получилось
+| File | What to check |
+| --- | --- |
+| `novapay_service.rb` and `novapay_service.rb.map.json` | Compare the request path with the source specification. Use the mapping to trace generated code back to the input. |
+| `INTEGRATION.md` and `fixtures.json` | Review the assumptions and sample messages. |
+| `diagnostics.json`, `SAFETY.md` and `generation.json` | Check the reported risks and release decision. Files can exist even if the compiler blocks release. |
 
-| Задание просило | Файл на выходе |
-|---|---|
-| сервис по контракту `Provider::BaseService` | `novapay_service.rb` |
-| документацию интеграции | `INTEGRATION.md` |
-| тестовые фикстуры | `fixtures.json` |
-| CLI | `./integrate` |
+Run this command from the repository root after generation.
 
-Сверх этого в том же каталоге: `SAFETY.md` (аудит платёжных рисков),
-`diagnostics.json` (все замечания с указанием строки в спецификации),
-`novapay_service_spec.rb` (RSpec), `report.html`, `program.mir`,
-`novapay_service.rb.map.json` (какая строка кода из какой строки спецификации),
-`generation.json` (вердикт о допуске) и каталог `conformance/` с исполняемой
-проверкой выпущенного сервиса. Всего 15 файлов за один запуск.
-
-## Контракт платформы
-
-Ответы кейсодержателя записаны в профиль `profiles/space_payments.v1.yml`,
-а не в код провайдера:
-
-- `process_callback` получает уже разобранный JSON, и сервис его обрабатывает.
-  Если вызывающая сторона передаёт сырые байты и заголовки (`raw_body` и
-  `headers` или строку JSON), подпись проверяется по ним до чтения полей.
-  Заголовок подписи без сырых байтов сверяется с канонической сериализацией
-  тела и при несовпадении отвергается.
-- Статус меняют хелперы платформы `approve_operation(provider_operation_id)`
-  и `reject_operation(provider_operation_id, reason)`, где `reason` — код
-  ошибки провайдера. Атомарный хук `apply_provider_transition` остаётся
-  необязательной заменой, если платформа его определит.
-- `create_request` возвращает `success(result: { id: ... })`. `request_method`
-  — логический метод шлюза (`sbp`, `card`, `p2p`, `cancel`, `status`), а не
-  HTTP-метод.
-- Реквизиты читаются из `operation.payout_requisite`: СБП вложенно, карта
-  плоским ключом `card_number`.
-- `amount_limit_exceeded` — лимит на эту выплату: операция отклоняется, а не
-  отдаётся человеку. Остальные коды ошибок провайдера читаются по ключевым
-  словам и перечислены в `INTEGRATION.md` как допущение `ERROR-CODE-001`.
-
-## Как убедиться, что это работает
-
-```
-bundle exec rake check          # тесты и линтер
-bundle exec rake conformance    # сгенерированный сервис против сгенерированного mock
-cd output/novapay && ruby conformance/run.rb
+```bash
+(cd output/novapay && ruby conformance/run.rb)
 ```
 
-Последняя команда поднимает mock-провайдера из той же спецификации и прогоняет
-через настоящий HTTP весь жизненный цикл выплаты: создание, повтор (409), опрос
-статуса, переход в терминальное состояние, подписанный webhook и отрицательные
-сценарии, то есть без подписи, с подделанной подписью и с телом, изменённым
-после подписания.
+The harness starts a local HTTP simulator and exercises payout creation, duplicate submission, status changes and callbacks. Review the summary for failures. The service and simulator share the same interpretation of the specification. Both can agree on an incorrect interpretation. A passing run still requires independent contract review and testing in the provider's sandbox before deployment.
 
-Ожидаемый вывод:
+## Test the compiler or use your own specification
 
-```
-1082 runs, 0 failures, 0 errors, 5 skips
-321 files inspected, no offenses detected
-10 спек, 88 checks, 0 failures, 0 расхождений с expectations.yml
-20 checks, 0 failures
+```bash
+bundle exec rake check
+bundle exec rake conformance
 ```
 
-Всё это работает из чистого клона без доступа в сеть. Пять пропущенных тестов
-являются проверками, которым нужен необязательный корпус внешних спецификаций.
-Если его скачать, пропусков станет четыре, а число утверждений вырастет.
-Остальные числа не зависят от окружения.
+The first [task](Rakefile) runs tests and lint checks. Some tests skip when the optional external corpus is absent. The second compares generated behavior with [recorded expectations](test/conformance/expectations.yml). The team documented 88 checks across ten specifications in that regression suite.
 
-## Своя спецификация
+The [CLI](lib/pay_compiler/cli.rb) accepts OpenAPI 3.0, OpenAPI 3.1 and Swagger 2.0 in YAML or JSON. For a separate test provider, replace `my-spec.yaml` with your document. Review unresolved decisions with the provider and record the answers in a file.
 
-```
-./integrate --spec путь/к/spec.yaml --provider имя --lang ruby --output куда
+```bash
+./integrate resolve --spec my-spec.yaml --provider sample --lock decisions.lock.yml
+./integrate --spec my-spec.yaml --provider sample --lang ruby --lock decisions.lock.yml --output output/sample
 ```
 
-Поддерживаются OpenAPI 3.0, 3.1 и Swagger 2.0.
+The answers are tied to the specification's digest. Review them again when the document changes.
 
-Если в документе не хватает данных для безопасной интеграции, компилятор **не
-выпускает интеграцию к использованию**, а печатает пронумерованные вопросы с
-цитатой из спецификации. Ответы записываются один раз:
-
-```
-./integrate resolve --spec путь/к/spec.yaml --provider имя --lock решения.yml
-```
-
-Файл решений лежит рядом со спецификацией, проходит код-ревью как обычный
-диф. Ответ привязан к отпечатку документа по алгоритму SHA-256. Если
-спецификация изменилась, ответ помечается устаревшим и не применяется.
-
----
-
-## Коротко о решении
-
-Это не шаблонизатор, а компилятор: спецификация проходит разбор, анализ смысла,
-типизированное промежуточное представление, проверку инвариантов и выпуск кода.
-
-Ключевое свойство состоит в **праве на отказ**. В OpenAPI нет ответов на четыре
-вопроса,
-без которых платёжная интеграция не бывает правильной: в каких единицах сумма,
-какая операция создаёт платёж, какой статус окончательный и какие байты
-покрывает подпись webhook. Обычный генератор угадывает и молчит. Мы превращаем
-каждый такой пробел в вопрос с указанием на строку документа и отказываемся
-допускать интеграцию к выпуску, пока на него не ответят.
-
-Два запуска на одном входе дают побайтово одинаковый результат.
-
-Подробное описание устройства находится в [`docs/HOW_IT_WORKS.md`](docs/HOW_IT_WORKS.md).
-Методика проверки качества и её границы описаны в [`docs/TESTING.md`](docs/TESTING.md).
-
-## Лицензия
-
-MIT, см. [LICENSE](LICENSE).
+[Compiler design · Russian](docs/HOW_IT_WORKS.md) · [Test evidence](docs/evidence/) · [MIT license](LICENSE)
