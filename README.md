@@ -4,7 +4,15 @@
 
 Turn a payment provider's OpenAPI document into a Ruby service, test fixtures and a local provider simulator. The compiler also flags decisions that need a human review, such as which operation creates a payout or which status ends it.
 
-[Pitch · PDF, Russian](docs/PayCompiler_Hackathon_Pitch_RU.pdf) · [Sample specification](docs/provider_api.yaml) · [Testing and limitations · Russian](docs/TESTING.md)
+What happens if a payment request is sent twice? We ran the generated Ruby service with the [fictional NovaPay specification](docs/provider_api.yaml) and its local simulator.
+
+| Local check | Observed result |
+| --- | --- |
+| Submit a payout | The service called `POST /payouts` and saved the operation ID. |
+| Repeat the same request | The simulator returned HTTP 409. The service recovered the original operation. |
+| Review the contract | The compiler warned that the provider allows requests without an idempotency key, the identifier used to recognize retries. |
+
+**20 checks passed** in the generated test suite. The service and simulator use the same specification. The audit still calls for manual review. No payment was sent to an external provider.
 
 **HackGenesis 2026 · Space Payments challenge**  
 Team Kvadriceps — Roman Gromov, Rustam Sakhabutdinov and Maksim Kleshchenok.
@@ -78,3 +86,5 @@ The [CLI](lib/pay_compiler/cli.rb) accepts OpenAPI 3.0, OpenAPI 3.1 and Swagger 
 The answers are tied to the specification's digest. Review them again when the document changes.
 
 [Compiler design · Russian](docs/HOW_IT_WORKS.md) · [Test evidence](docs/evidence/) · [MIT license](LICENSE)
+
+[Pitch · PDF, Russian](docs/PayCompiler_Hackathon_Pitch_RU.pdf) · [Sample specification](docs/provider_api.yaml) · [Testing and limitations · Russian](docs/TESTING.md)
